@@ -32,7 +32,7 @@ async function rest(path, { method = 'GET', body, prefer } = {}) {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CC_RE = /^[A-Z]{2}$/;
+const HASH_RE = /^[0-9a-f]{64}$/;
 export const isUuid = (s) => UUID_RE.test(String(s ?? ''));
 
 export async function insertTwin(row) {
@@ -46,8 +46,10 @@ export async function getTwinByToken(token) {
   return rows[0] ?? null;
 }
 
+/** Inscription qui utilise déjà ce lien, comme carte ou comme écran How We're Connected. */
 export async function getTwinByShareId(shareId) {
-  const rows = await rest(`twins?share_id=eq.${encodeURIComponent(shareId)}&select=id,confirmed`);
+  const id = encodeURIComponent(shareId);
+  const rows = await rest(`twins?or=(share_id.eq.${id},connect_id.eq.${id})&select=id,confirmed`);
   return rows[0] ?? null;
 }
 
@@ -56,14 +58,10 @@ export async function confirmTwin(id) {
   return rows[0];
 }
 
-/** Inscrits confirmés qui pourraient matcher : soit ils vivent dans le pays du jumeau de `row`,
- *  soit leur propre jumeau est dans le pays de `row`. */
+/** Inscrits confirmés qui ont la même paire d'artistes que `row`. */
 export async function getCandidates(row) {
-  if (!isUuid(row.id) || !CC_RE.test(row.twin_country) || !CC_RE.test(row.self_country)) return [];
-  return rest(
-    `twins?confirmed=eq.true&id=neq.${row.id}` +
-    `&or=(self_country.eq.${row.twin_country},twin_country.eq.${row.self_country})&select=*`,
-  );
+  if (!isUuid(row.id) || !HASH_RE.test(row.pair_key)) return [];
+  return rest(`twins?confirmed=eq.true&id=neq.${row.id}&pair_key=eq.${row.pair_key}&select=*`);
 }
 
 /** Renvoie true si le match est nouveau (sinon il existait déjà : on ne renvoie pas de mail). */

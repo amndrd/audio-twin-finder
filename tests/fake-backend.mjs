@@ -50,7 +50,7 @@ export function createFakeBackend(PAGES) {
       const params = [...url.searchParams.entries()];
       if (method === 'GET') return ok(applyFilters(rows, params));
       if (method === 'POST' && table === 'twins') {
-        if (rows.some((r) => r.share_id === body.share_id)) return ok({ code: '23505' }, 409);
+        if (rows.some((r) => r.share_id === body.share_id || r.connect_id === body.connect_id)) return ok({ code: '23505' }, 409);
         const row = { id: randomUUID(), manage_token: randomUUID(), confirmed: false, created_at: new Date().toISOString(), ...body };
         rows.push(row);
         return ok([row], 201);

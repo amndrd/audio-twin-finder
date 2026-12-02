@@ -1,8 +1,8 @@
 // Logique métier : inscription, confirmation, recherche du jumeau.
 
-import { fetchCard as defaultFetchCard, extractShareId, UserError } from './parse.mjs';
-import { SIGNS, regionCodes, normSign } from './normalize.mjs';
-import { evaluatePair, rowToPerson } from './match.mjs';
+import { fetchCard as defaultFetchCard, extractShareId, normalizeProfileUrl, UserError } from './parse.mjs';
+import { regionCodes } from './normalize.mjs';
+import { evaluatePair, rowToPerson, pairKey } from './match.mjs';
 import * as db from './db.mjs';
 import { sendMail, confirmMail, matchMail } from './mail.mjs';
 
@@ -17,80 +17,72 @@ const links = (origin, token) => ({
 
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const int = (v) => (v === '' || v === null || v === undefined ? null : Number.isInteger(Number(v)) ? Number(v) : NaN);
+const pick = (a, b) => (a === null || a === undefined || a === '' ? b : a);
 
-function person(input = {}, who, { minAge }) {
-  const label = who === 'self' ? 'Toi' : 'Ton jumeau';
-  const p = {
-    age: int(input.age),
-    sign: normSign(input.sign),
-    city: clean(input.city, 80),
-    countryCode: String(input.countryCode ?? '').toUpperCase(),
-    joinedMonth: int(input.joinedMonth),
-    joinedYear: int(input.joinedYear),
-    listens: clean(input.listens, 40) || null,
-  };
+function person(input = {}, label, { minAge }) {
+  const p = { age: int(input.age), countryCode: String(input.countryCode ?? '').toUpperCase() };
   if (!(p.age >= minAge && p.age <= 120)) throw new UserError(`${label} : âge invalide.`);
-  if (!p.sign || !SIGNS.includes(p.sign)) throw new UserError(`${label} : signe astrologique manquant.`);
-  if (p.city.length < 2) throw new UserError(`${label} : ville manquante.`);
   if (!regionCodes().includes(p.countryCode)) throw new UserError(`${label} : pays manquant.`);
-  const year = new Date().getFullYear();
-  if (p.joinedMonth === null || p.joinedYear === null) {
-    p.joinedMonth = null; p.joinedYear = null; // il faut les deux, sinon on ignore
-  } else if (!(p.joinedMonth >= 1 && p.joinedMonth <= 12 && p.joinedYear >= 2006 && p.joinedYear <= year)) {
-    throw new UserError(`${label} : date d'inscription Spotify invalide.`);
-  }
   return p;
 }
 
-/** Fusionne la carte lue sur Spotify (prioritaire) avec ce que l'utilisateur a saisi. */
-function mergeTwin(parsed, typed = {}) {
-  if (!parsed) return typed;
-  const pick = (a, b) => (a === null || a === undefined || a === '' ? b : a);
-  return {
-    age: pick(parsed.age, typed.age),
-    sign: pick(parsed.sign, typed.sign),
-    city: pick(parsed.city, typed.city),
-    countryCode: pick(parsed.countryCode, typed.countryCode),
-    joinedMonth: pick(parsed.joinedMonth, typed.joinedMonth),
-    joinedYear: pick(parsed.joinedYear, typed.joinedYear),
-    listens: pick(parsed.listens, typed.listens),
-  };
+/** Lit un lien Wrapped. Si Spotify est injoignable, renvoie null : on garde la saisie. */
+async function tryFetch(fetchCard, url) {
+  try {
+    return await fetchCard(url);
+  } catch (e) {
+    if (e instanceof UserError) throw e;
+    console.warn('Lecture du lien impossible, on garde la saisie :', e.message);
+    return null;
+  }
 }
 
 export async function buildRow(body, { fetchCard = defaultFetchCard } = {}) {
   if (!body || typeof body !== 'object') throw new UserError('Requête invalide.');
   const shareId = extractShareId(body.url);
-  if (!shareId) throw new UserError("Colle le lien copié depuis ta story Audio Twin (Share this story → Copy link).");
-  if (body.adult !== true) throw new UserError("Le service est réservé aux 18 ans et plus (comme Audio Twin).");
+  if (!shareId) throw new UserError('Colle le lien de ta carte Audio Twin (Share this story → Copy link).');
+  const connectId = extractShareId(body.connectUrl);
+  if (!connectId) throw new UserError("Colle le lien de l'écran How We're Connected (Share this story → Copy link).");
+  if (connectId === shareId) throw new UserError("Les deux liens sont identiques : il faut celui de ta carte et celui de l'écran How We're Connected.");
+  const spotifyUrl = normalizeProfileUrl(body.profileUrl);
+  if (!spotifyUrl) throw new UserError('Colle le lien de ton profil Spotify (Profil → ⋯ → Partager → Copier le lien).');
+  if (body.adult !== true) throw new UserError('Le service est réservé aux 18 ans et plus (comme Audio Twin).');
   if (body.consent !== true) throw new UserError('Coche la case de consentement pour continuer.');
 
   const email = clean(body.email, 254).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new UserError('Adresse mail invalide.');
-  const contact = clean(body.contact, 100);
-  if (contact.length < 2) throw new UserError('Indique comment ton jumeau peut te contacter (Insta, Snap, mail…).');
 
-  let parsed = null;
-  try {
-    parsed = await fetchCard(body.url);
-  } catch (e) {
-    if (e instanceof UserError) throw e;
-    console.warn('Lecture de la carte impossible, on garde la saisie :', e.message);
+  const [card, connect] = await Promise.all([tryFetch(fetchCard, body.url), tryFetch(fetchCard, body.connectUrl)]);
+  if (card?.kind === 'connection') throw new UserError("Le premier lien est celui de l'écran How We're Connected : mets-y le lien de ta carte Audio Twin.");
+  if (connect?.kind === 'card') throw new UserError("Le deuxième lien est celui de ta carte Audio Twin : mets-y celui de l'écran How We're Connected.");
+  if (card?.sharer && connect?.sharer && card.sharer !== connect.sharer) {
+    throw new UserError('Ces deux liens ne viennent pas du même compte Spotify.');
   }
 
-  const twin = person(mergeTwin(parsed, body.twin), 'twin', { minAge: 13 });
-  const self = person(body.self, 'self', { minAge: 18 });
-  const overlap = int(body.overlap ?? parsed?.overlap);
-  if (overlap !== null && !(overlap >= 1 && overlap <= 1000)) throw new UserError("Nombre d'artistes en commun invalide.");
+  const typedTwin = body.twin ?? {};
+  const twin = person(
+    { age: pick(card?.age, typedTwin.age), countryCode: pick(card?.countryCode, typedTwin.countryCode) },
+    'Ton jumeau', { minAge: 13 },
+  );
+  const self = person(body.self, 'Toi', { minAge: 18 });
+
+  const typedArtists = Array.isArray(body.artists) ? body.artists : [];
+  const artists = (connect?.artists ?? typedArtists).slice(0, 2).map((a) => clean(a, 100));
+  const key = pairKey(artists);
+  if (!key) throw new UserError("Il faut les deux artistes de l'écran How We're Connected.");
 
   return {
     share_id: shareId,
+    connect_id: connectId,
     email,
-    contact,
-    self_age: self.age, self_sign: self.sign, self_city: self.city, self_country: self.countryCode,
-    self_joined_month: self.joinedMonth, self_joined_year: self.joinedYear, self_listens: self.listens,
-    twin_age: twin.age, twin_sign: twin.sign, twin_city: twin.city, twin_country: twin.countryCode,
-    twin_joined_month: twin.joinedMonth, twin_joined_year: twin.joinedYear, twin_listens: twin.listens,
-    overlap,
+    spotify_url: spotifyUrl,
+    artist_1: artists[0],
+    artist_2: artists[1],
+    pair_key: key,
+    self_age: self.age,
+    self_country: self.countryCode,
+    twin_age: twin.age,
+    twin_country: twin.countryCode,
   };
 }
 
@@ -98,14 +90,14 @@ export async function buildRow(body, { fetchCard = defaultFetchCard } = {}) {
 
 export async function register(body, origin, opts) {
   const row = await buildRow(body, opts);
-  if (await db.getTwinByShareId(row.share_id)) {
-    throw new UserError('Cette carte est déjà inscrite. Regarde tes mails (et les spams) pour le lien de confirmation.');
+  if ((await db.getTwinByShareId(row.share_id)) || (await db.getTwinByShareId(row.connect_id))) {
+    throw new UserError('Ces liens sont déjà inscrits. Regarde tes mails (et les spams) pour le lien de confirmation.');
   }
   let saved;
   try {
     saved = await db.insertTwin(row);
   } catch (e) {
-    if (e.status === 409) throw new UserError('Cette carte est déjà inscrite.');
+    if (e.status === 409) throw new UserError('Ces liens sont déjà inscrits.');
     throw e;
   }
   await sendMail({ to: saved.email, ...confirmMail(links(origin, saved.manage_token)) });
@@ -130,14 +122,14 @@ export async function runMatching(row, origin) {
       try {
         await sendMail({
           to: n.to.email,
-          ...matchMail({ other: n.other, mutual: r.mutual, reasons: r.reasons, deleteUrl: links(origin, n.to.manage_token).deleteUrl }),
+          ...matchMail({ other: n.other, mutual: r.mutual, deleteUrl: links(origin, n.to.manage_token).deleteUrl }),
         });
       } catch (e) {
         console.error('Envoi du mail de match impossible :', e.message);
       }
     }
   }
-  return results.sort((a, b) => b.score - a.score);
+  return results.sort((a, b) => b.mutual - a.mutual);
 }
 
 export async function confirmAndMatch(token, origin) {

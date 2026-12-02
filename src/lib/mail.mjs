@@ -38,16 +38,19 @@ ${btn(confirmUrl, 'Confirmer mon inscription')}
   };
 }
 
-export function matchMail({ other, mutual, reasons, deleteUrl }) {
+const frNames = new Intl.DisplayNames(['fr'], { type: 'region', fallback: 'code' });
+export const countryFr = (code) => { try { return frNames.of(code); } catch { return code; } };
+
+export function matchMail({ other, mutual, deleteUrl }) {
   const how = mutual
     ? "Vos deux cartes se décrivent l'une l'autre : vous êtes jumeaux réciproques."
     : "Une des deux cartes décrit l'autre personne.";
   return {
     subject: mutual ? 'On a trouvé ton Audio Twin 🎧' : 'On a probablement trouvé ton Audio Twin 🎧',
     html: layout(`<h2>Ton Audio Twin s'est inscrit</h2>
-<p>${how}<br>Points communs : ${esc(reasons.join(', '))}.</p>
-<p>Ton jumeau a ${esc(other.self_age)} ans et vit près de ${esc(other.self_city)}.<br>
-Pour le contacter : <strong>${esc(other.contact)}</strong></p>
-<p style="font-size:14px">Il a reçu ton contact de la même façon. Pour supprimer tes données : <a href="${esc(deleteUrl)}">supprimer</a>.</p>`),
+<p>Vous passez tous les deux de <strong>${esc(other.artist_1)}</strong> à <strong>${esc(other.artist_2)}</strong>.<br>${how}</p>
+<p>Ton jumeau a ${esc(other.self_age)} ans et vit en ${esc(countryFr(other.self_country))}.</p>
+${btn(other.spotify_url, 'Voir son profil Spotify')}
+<p style="font-size:14px">Il a reçu le lien de ton profil de la même façon. Pour supprimer tes données : <a href="${esc(deleteUrl)}">supprimer</a>.</p>`),
   };
 }

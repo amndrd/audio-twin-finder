@@ -1,6 +1,7 @@
 // GET /api/confirm?t=<token>  → active l'inscription et cherche le jumeau tout de suite
 import { confirmAndMatch } from '../../src/lib/service.mjs';
 import { page, esc, siteOrigin } from '../../src/lib/http.mjs';
+import { countryFr } from '../../src/lib/mail.mjs';
 
 export default async (req) => {
   const token = new URL(req.url).searchParams.get('t');
@@ -18,8 +19,8 @@ export default async (req) => {
     return page('Inscription confirmée ✅', `<p>Ton jumeau n'est pas encore inscrit. On t'envoie un mail dès qu'il arrive.</p>
 <p>Pour augmenter tes chances, partage le site là où les gens postent leur carte Audio Twin (Reddit, TikTok, X…).</p>`);
   }
-  const items = matches.map((m) => `<li class="match"><strong>${esc(m.other.contact)}</strong><br>
-<span class="muted">${esc(m.other.self_age)} ans, près de ${esc(m.other.self_city)} · ${m.mutual ? 'jumeaux réciproques' : 'match probable'} · ${esc(m.reasons.join(', '))}</span></li>`).join('');
+  const items = matches.map((m) => `<li class="match"><a href="${esc(m.other.spotify_url)}" rel="noopener">Son profil Spotify</a><br>
+<span class="muted">${esc(m.other.self_age)} ans, ${esc(countryFr(m.other.self_country))} · ${esc(m.other.artist_1)} → ${esc(m.other.artist_2)} · ${m.mutual ? 'jumeaux réciproques' : 'match probable'}</span></li>`).join('');
   return page('Ton jumeau est déjà là 🎧', `<p>On vous a envoyé un mail à tous les deux.</p><ul class="matches">${items}</ul>`);
 };
 
