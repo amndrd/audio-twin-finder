@@ -1,0 +1,12 @@
+{
+  "name": "audio-twin-finder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Retrouve ton Audio Twin Spotify Wrapped : inscription par lien de partage, matching dans les deux sens, mail quand le jumeau arrive.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "dev": "netlify dev"
+  },
+  "engines": { "node": ">=20" }
+}
