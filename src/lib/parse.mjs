@@ -3,6 +3,9 @@
 // dans les attributs alt de l'image, par ex. :
 //   "Located close to Baku, Azerbaijan" · "Age: 25" · "Star sign: Libra"
 //   "Usually listens: Late night" · "Joined Spotify: December 2019"
+// La page de l'écran "How We're Connected" (autre lien de partage) contient :
+//   "How we’re connected: We both jump from Nono La Grinta to Taylor Swift without missing a beat."
+// Les deux pages affichent aussi "From <pseudo>" : le compte qui partage.
 
 import { SIGNS, monthIndex, normSign, countryToCode } from './normalize.mjs';
 
@@ -21,8 +24,19 @@ export function shareFetchUrl(id) {
   return `https://www.spotify.com/wrapped-share/${id}?lang=en&destination=datastories`;
 }
 
-export function cardImageUrl(id) {
-  return `https://campaigns-image-generator-service-cdn.spotifycdn.com/image/${id}`;
+// L'image a son propre identifiant, différent de celui du lien : on la lit dans og:image.
+const IMAGE_RE = /https:\/\/campaigns-image-generator-service-cdn\.spotifycdn\.com\/image\/[a-f0-9]{32}/i;
+export function extractImage(html) {
+  return String(html ?? '').match(IMAGE_RE)?.[0] ?? null;
+}
+
+// Lien de profil : https://open.spotify.com/user/<id>?si=… (aussi /intl-fr/user/… et spotify:user:…)
+const PROFILE_RE = /^(?:https?:\/\/open\.spotify\.com\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?user\/|spotify:user:)([A-Za-z0-9._-]{1,64})(?:[/?#]|$)/i;
+
+/** Renvoie l'URL canonique du profil Spotify, ou null. */
+export function normalizeProfileUrl(url) {
+  const m = String(url ?? '').trim().match(PROFILE_RE);
+  return m ? `https://open.spotify.com/user/${m[1]}` : null;
 }
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘' };
@@ -60,9 +74,10 @@ const RE = {
   listens: new RegExp(`Usually listens\\s*:?\\s*([A-Za-z][A-Za-z -]*?)${END}`, 'i'),
   joined: /Joined Spotify\s*:?\s*([A-Za-z]+)\.?\s+(\d{4})/i,
   // écran "How you're connected" (si jamais il est partagé)
-  hop: /hop from\s+(.+?)\s+to\s+(.+?)\s+without missing a beat/i,
+  hop: /\b(?:hop|jump)s?\s+from\s+(.+?)\s+to\s+(.+?)\s+without missing a beat/i,
   genre: /You share\s+(.+?)\s+as a top genre/i,
   overlap: /overlap with\s+(\d{1,4})\s+top artists?/i,
+  sharer: /^From\s+(.{1,64}?)\s*$/m,
 };
 
 /** Parse le texte d'une carte. Les champs non trouvés valent null. */
@@ -70,7 +85,7 @@ export function parseCardText(text) {
   const card = {
     city: null, country: null, countryCode: null, age: null, sign: null,
     listens: null, joinedMonth: null, joinedYear: null,
-    artists: null, genre: null, overlap: null,
+    artists: null, genre: null, overlap: null, sharer: null,
   };
 
   const loc = text.match(RE.location);
@@ -104,7 +119,12 @@ export function parseCardText(text) {
   const overlap = text.match(RE.overlap);
   if (overlap) card.overlap = Number(overlap[1]);
 
+  const sharer = text.match(RE.sharer);
+  if (sharer) card.sharer = sharer[1];
+
   card.complete = Boolean(card.city && card.countryCode && card.age && card.sign);
+  // 'card' = carte Audio Twin, 'connection' = écran "How We're Connected"
+  card.kind = card.city || card.age || card.sign ? 'card' : card.artists ? 'connection' : null;
   return card;
 }
 
@@ -131,6 +151,7 @@ export async function fetchCard(url, { fetchImpl = globalThis.fetch, timeoutMs =
   if (res.status === 404) throw new UserError('Ce lien Wrapped est introuvable ou a expiré.');
   if (!res.ok) throw new Error(`Spotify a répondu ${res.status}`);
 
-  const card = parseCardText(htmlToText(await res.text()));
-  return { shareId: id, image: cardImageUrl(id), ...card };
+  const html = await res.text();
+  const card = parseCardText(htmlToText(html));
+  return { shareId: id, image: extractImage(html), ...card };
 }

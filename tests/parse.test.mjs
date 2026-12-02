@@ -1,17 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractShareId, htmlToText, parseCardText, fetchCard } from '../src/lib/parse.mjs';
-import { countryToCode, normCity } from '../src/lib/normalize.mjs';
+import { extractShareId, htmlToText, parseCardText, fetchCard, extractImage, normalizeProfileUrl } from '../src/lib/parse.mjs';
+import { countryToCode, normCity, normArtist } from '../src/lib/normalize.mjs';
 
 const ID = '374ecd8f7e4d4917b8d01c08562d8ad5';
 
 // Variante 1 : un alt par champ (structure vue sur la vraie page)
 export const FIXTURE_SPLIT = `<!doctype html><html><head><title>My Audio Twin</title></head><body>
-<h1>From amnd</h1>
+<h1>From alex</h1>
 <img src="x.png" alt="Located close to Baku, Azerbaijan">
 <img alt="Age: 25"><img alt="Star sign: Libra">
 <img alt="Usually listens: Late night"><img alt="Joined Spotify: December 2019">
 <p>Wrapped is in the app</p><script>var x = "Age: 99";</script></body></html>`;
+
+// Écran "How We're Connected", structure relevée sur la vraie page (décembre 2026)
+export const FIXTURE_CONNECTED = `<!doctype html><html><head><title>How We’re Connected</title>
+<meta property="og:title" content="How We’re Connected">
+<meta property="og:image" content="https://campaigns-image-generator-service-cdn.spotifycdn.com/image/06bb6675434140b68f046c7a8a9d859b">
+</head><body><div><img alt="How we’re connected: We both jump from Nono La Grinta to Taylor Swift without missing a beat."></div>
+<p>From alex</p><img alt="QR-code: scan de code om de Spotify-app te downloaden."></body></html>`;
 
 // Variante 2 : tout dans un seul alt
 const FIXTURE_ONE_ALT = `<img alt="My Audio Twin. Located close to St. Louis, United States. Age: 31. Star sign: Scorpio. Usually listens: Early morning. Joined Spotify: Mar 2015.">`;
@@ -79,14 +86,45 @@ test('pays et villes', () => {
 
 test('fetchCard force lang=en et parse la page', async () => {
   let calledUrl;
-  const fakeFetch = async (url) => { calledUrl = url; return new Response(FIXTURE_SPLIT, { status: 200 }); };
+  const fakeFetch = async (url) => { calledUrl = url; return new Response(FIXTURE_CONNECTED, { status: 200 }); };
   const c = await fetchCard(`https://www.spotify.com/wrapped-share/${ID}?si=abc&lang=fr`, { fetchImpl: fakeFetch });
   assert.match(calledUrl, /lang=en/);
   assert.doesNotMatch(calledUrl, /si=/);
   assert.equal(c.shareId, ID);
-  assert.equal(c.complete, true);
+  assert.equal(c.kind, 'connection');
+  assert.match(c.image, /06bb6675/); // l'image a son propre id, pas celui du lien
 });
 
 test('fetchCard refuse un lien invalide', async () => {
   await assert.rejects(() => fetchCard('https://example.com'), /lien de partage/);
+});
+
+test('écran "How We\'re Connected" réel : paire d\'artistes, pseudo, image', () => {
+  const c = parseCardText(htmlToText(FIXTURE_CONNECTED));
+  assert.equal(c.kind, 'connection');
+  assert.deepEqual(c.artists, ['Nono La Grinta', 'Taylor Swift']);
+  assert.equal(c.sharer, 'alex');
+  assert.equal(c.complete, false);
+  assert.equal(extractImage(FIXTURE_CONNECTED), 'https://campaigns-image-generator-service-cdn.spotifycdn.com/image/06bb6675434140b68f046c7a8a9d859b');
+});
+
+test('la carte Audio Twin est reconnue comme carte, avec son pseudo', () => {
+  const c = parseCardText(htmlToText(FIXTURE_SPLIT));
+  assert.equal(c.kind, 'card');
+  assert.equal(c.sharer, 'alex');
+});
+
+test('lien de profil Spotify', () => {
+  assert.equal(normalizeProfileUrl('https://open.spotify.com/user/31abcxyz?si=123'), 'https://open.spotify.com/user/31abcxyz');
+  assert.equal(normalizeProfileUrl('https://open.spotify.com/intl-fr/user/jean.dupont'), 'https://open.spotify.com/user/jean.dupont');
+  assert.equal(normalizeProfileUrl('spotify:user:alex_92'), 'https://open.spotify.com/user/alex_92');
+  assert.equal(normalizeProfileUrl('https://open.spotify.com/artist/06HL4z0CvFAxyc27GXpf02'), null);
+  assert.equal(normalizeProfileUrl('https://evil.com/user/x'), null);
+  assert.equal(normalizeProfileUrl('https://open.spotify.com/user/a"><script>'), null);
+});
+
+test('noms d\'artistes comparables', () => {
+  assert.equal(normArtist('Beyoncé'), normArtist('BEYONCE'));
+  assert.equal(normArtist('  Tyler, The Creator '), 'tyler the creator');
+  assert.equal(normArtist('米津玄師'), '米津玄師');
 });

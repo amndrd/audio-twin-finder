@@ -22,6 +22,16 @@ export function norm(s = '') {
     .trim();
 }
 
+/** Nom d'artiste comparable : comme norm() mais garde les lettres de tous les alphabets (BTS, 米津玄師…). */
+export function normArtist(s = '') {
+  return String(s ?? '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
 export function normSign(s) {
   const n = norm(s);
   return SIGNS.find((x) => x.toLowerCase() === n) ?? null;
