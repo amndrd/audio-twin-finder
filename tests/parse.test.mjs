@@ -13,6 +13,12 @@ export const FIXTURE_SPLIT = `<!doctype html><html><head><title>My Audio Twin</t
 <img alt="Usually listens: Late night"><img alt="Joined Spotify: December 2019">
 <p>Wrapped is in the app</p><script>var x = "Age: 99";</script></body></html>`;
 
+// Carte Audio Twin, structure relevée sur la vraie page (décembre 2026) : tout dans un seul alt
+const FIXTURE_REAL_CARD = `<!doctype html><html><head><title>My Audio Twin</title>
+<meta property="og:image" content="https://campaigns-image-generator-service-cdn.spotifycdn.com/image/ae3e7c57946f4b8d98d7c5da35f0026f">
+</head><body><img alt="My audio twin in 2026: Located close to Baku, Azerbaijan. Age: 25. Star sign: Libra. Usually listens: Late night. Joined Spotify: December 2019.">
+<p>From alex</p></body></html>`;
+
 // Écran "How We're Connected", structure relevée sur la vraie page (décembre 2026)
 export const FIXTURE_CONNECTED = `<!doctype html><html><head><title>How We’re Connected</title>
 <meta property="og:title" content="How We’re Connected">
@@ -127,4 +133,13 @@ test('noms d\'artistes comparables', () => {
   assert.equal(normArtist('Beyoncé'), normArtist('BEYONCE'));
   assert.equal(normArtist('  Tyler, The Creator '), 'tyler the creator');
   assert.equal(normArtist('米津玄師'), '米津玄師');
+});
+
+test('carte Audio Twin réelle', () => {
+  const c = parseCardText(htmlToText(FIXTURE_REAL_CARD));
+  assert.deepEqual(
+    { kind: c.kind, city: c.city, countryCode: c.countryCode, age: c.age, sign: c.sign, listens: c.listens, joinedMonth: c.joinedMonth, joinedYear: c.joinedYear, sharer: c.sharer },
+    { kind: 'card', city: 'Baku', countryCode: 'AZ', age: 25, sign: 'Libra', listens: 'Late night', joinedMonth: 12, joinedYear: 2019, sharer: 'alex' },
+  );
+  assert.match(extractImage(FIXTURE_REAL_CARD), /ae3e7c57/);
 });

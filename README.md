@@ -44,7 +44,7 @@ npx netlify dev   # site + fonctions sur http://localhost:8888 (copie .env.examp
 
 ## À vérifier juste après le déploiement
 
-- **La lecture des liens en production** : le parser a été vérifié sur une vraie page How We're Connected (décembre 2026), pas encore sur une vraie carte Audio Twin. Si Spotify change sa page ou bloque les serveurs Netlify, le site bascule sur la saisie manuelle : rien ne casse, mais regarde les logs de la fonction `parse`.
+- **La lecture des liens en production** : le parser a été vérifié sur une vraie carte Audio Twin et une vraie page How We're Connected (décembre 2026). Si Spotify change sa page ou bloque les serveurs Netlify, le site bascule sur la saisie manuelle : rien ne casse, mais regarde les logs de la fonction `parse`.
 - Les autres langues : le site force `lang=en` pour lire la page, donc les libellés restent en anglais même si le lien vient d'un téléphone en français.
 
 ## À prévoir avant d'en parler partout
