@@ -4,12 +4,6 @@ const form = $('#form');
 
 // ---- Listes déroulantes -------------------------------------------------------
 
-const SIGNS = [
-  ['Aries', 'Bélier'], ['Taurus', 'Taureau'], ['Gemini', 'Gémeaux'], ['Cancer', 'Cancer'],
-  ['Leo', 'Lion'], ['Virgo', 'Vierge'], ['Libra', 'Balance'], ['Scorpio', 'Scorpion'],
-  ['Sagittarius', 'Sagittaire'], ['Capricorn', 'Capricorne'], ['Aquarius', 'Verseau'], ['Pisces', 'Poissons'],
-];
-const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const NOT_COUNTRIES = new Set(['EU', 'EZ', 'UN', 'QO', 'XA', 'XB', 'ZZ', 'AC', 'CP', 'DG', 'EA', 'IC', 'TA', 'CQ']);
 
 function countries() {
@@ -30,8 +24,6 @@ function fill(select, options, placeholder) {
 
 const COUNTRIES = countries();
 $$('[data-countries]').forEach((s) => fill(s, COUNTRIES, 'Choisir…'));
-$$('[data-signs]').forEach((s) => fill(s, SIGNS, 'Choisir…'));
-$$('[data-months]').forEach((s) => fill(s, MONTHS.map((m, i) => [i + 1, m]), 'Mois'));
 
 // pays par défaut pour "Toi" d'après la langue du navigateur (fr-BE → BE)
 const region = navigator.language?.split('-')[1]?.toUpperCase();
@@ -54,42 +46,66 @@ function setField(name, value) {
   if (value !== null && value !== undefined) form.elements[name].value = value;
 }
 
+function showImage(sel, src, alt) {
+  const img = $(sel);
+  if (!src) { img.hidden = true; return; }
+  img.src = src; img.alt = alt; img.hidden = false;
+  img.onerror = () => { img.hidden = true; };
+}
+
+async function readLink(url) {
+  const res = await fetch('/api/parse', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }),
+  });
+  const data = await res.json();
+  return res.ok ? { card: data.card } : { error: data.error, manual: data.manual };
+}
+
 $('#read').addEventListener('click', async () => {
   const msg = $('#read-msg');
   const url = form.elements.url.value.trim();
-  if (!url) return show(msg, 'Colle d\'abord le lien de ta story.');
+  const connectUrl = form.elements.connectUrl.value.trim();
+  if (!url || !connectUrl) return show(msg, 'Colle d\'abord tes deux liens.');
+  if (url === connectUrl) return show(msg, 'Les deux liens sont identiques : il en faut un par écran.');
   const btn = $('#read');
-  btn.disabled = true; btn.textContent = '…';
+  btn.disabled = true; btn.textContent = 'Lecture…';
   show(msg, '');
   try {
-    const res = await fetch('/api/parse', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      show(msg, data.error);
-      if (data.manual) openSteps();
+    let [a, b] = await Promise.all([readLink(url), readLink(connectUrl)]);
+    // Liens collés dans le mauvais ordre : on les inverse
+    if (a.card?.kind === 'connection' && b.card?.kind === 'card') {
+      [a, b] = [b, a];
+      form.elements.url.value = connectUrl; form.elements.connectUrl.value = url;
+    }
+    const errors = [];
+    if (a.error) errors.push(`Carte : ${a.error}`);
+    if (b.error) errors.push(`How We're Connected : ${b.error}`);
+    if (a.card && a.card.kind !== 'card') errors.push('Le premier lien ne ressemble pas à une carte Audio Twin.');
+    if (b.card && b.card.kind !== 'connection') errors.push('Le deuxième lien ne ressemble pas à l\'écran How We\'re Connected.');
+    if (a.card?.sharer && b.card?.sharer && a.card.sharer !== b.card.sharer) errors.push('Ces deux liens ne viennent pas du même compte Spotify.');
+
+    if (a.card) {
+      setField('twin.countryCode', a.card.countryCode);
+      setField('twin.age', a.card.age);
+      showImage('#card-img', a.card.image, 'Ta carte Audio Twin');
+    }
+    if (b.card?.artists) {
+      setField('artist1', b.card.artists[0]);
+      setField('artist2', b.card.artists[1]);
+      showImage('#connect-img', b.card.image, 'Ton écran How We\'re Connected');
+    }
+    if (errors.length) {
+      show(msg, errors.join(' '));
+      if (a.card || b.card || a.manual || b.manual) openSteps();
       return;
     }
-    const c = data.card;
-    setField('twin.city', c.city);
-    setField('twin.countryCode', c.countryCode);
-    setField('twin.age', c.age);
-    setField('twin.sign', c.sign);
-    setField('twin.listens', c.listens);
-    setField('twin.joinedMonth', c.joinedMonth);
-    setField('twin.joinedYear', c.joinedYear);
-    setField('overlap', c.overlap);
-    const img = $('#card-img');
-    img.src = c.image; img.alt = 'Ta carte Audio Twin'; img.hidden = false;
-    img.onerror = () => { img.hidden = true; };
-    show(msg, c.complete ? 'Carte lue ✅' : 'Carte lue en partie : complète les champs vides.', c.complete ? 'ok' : 'error');
+    show(msg, 'Liens lus ✅', 'ok');
     openSteps();
   } catch {
     show(msg, 'Connexion impossible. Remplis les infos à la main.');
     openSteps();
   } finally {
-    btn.disabled = false; btn.textContent = 'Lire';
+    btn.disabled = false; btn.textContent = 'Lire mes liens';
   }
 });
 
@@ -101,16 +117,11 @@ form.addEventListener('submit', async (e) => {
   const v = (name) => form.elements[name].value.trim();
   const payload = {
     url: v('url'),
-    twin: {
-      city: v('twin.city'), countryCode: v('twin.countryCode'), age: v('twin.age'), sign: v('twin.sign'),
-      listens: v('twin.listens'), joinedMonth: v('twin.joinedMonth'), joinedYear: v('twin.joinedYear'),
-    },
-    self: {
-      city: v('self.city'), countryCode: v('self.countryCode'), age: v('self.age'), sign: v('self.sign'),
-      listens: v('self.listens'), joinedMonth: v('self.joinedMonth'), joinedYear: v('self.joinedYear'),
-    },
-    overlap: v('overlap'),
-    contact: v('contact'),
+    connectUrl: v('connectUrl'),
+    profileUrl: v('profileUrl'),
+    twin: { countryCode: v('twin.countryCode'), age: v('twin.age') },
+    artists: [v('artist1'), v('artist2')],
+    self: { countryCode: v('self.countryCode'), age: v('self.age') },
     email: v('email'),
     adult: form.elements.adult.checked,
     consent: form.elements.consent.checked,

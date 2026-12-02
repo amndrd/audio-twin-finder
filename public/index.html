@@ -10,72 +10,51 @@
 <body>
 <main class="wrap">
   <h1>Trouve ton Audio Twin</h1>
-  <p class="lead">Ton Wrapped t'a donné un jumeau d'écoute quelque part dans le monde. Inscris ta carte : si ton jumeau fait pareil, on vous met en contact.</p>
+  <p class="lead">Ton Wrapped t'a donné un jumeau d'écoute quelque part dans le monde. Colle tes liens Wrapped : si ton jumeau fait pareil, on vous envoie vos profils Spotify.</p>
 
   <form id="form" novalidate>
-    <!-- 1. Lien -->
+    <!-- 1. Liens Wrapped -->
     <section class="card">
-      <h2>1. Ta carte Audio Twin</h2>
-      <label for="url">Lien de ta story</label>
-      <div class="row">
-        <input id="url" name="url" type="url" inputmode="url" placeholder="https://www.spotify.com/wrapped-share/…" required>
-        <button type="button" id="read" class="btn">Lire</button>
-      </div>
-      <p class="muted">Dans Wrapped, sur la carte Audio Twin : <em>Share this story</em> → <em>Copy link</em>.</p>
+      <h2>1. Tes deux liens Wrapped</h2>
+      <label for="url">Ta carte Audio Twin</label>
+      <input id="url" name="url" type="url" inputmode="url" placeholder="https://www.spotify.com/wrapped-share/…" required>
+      <label for="connectUrl" class="spaced">L'écran « How We're Connected »</label>
+      <input id="connectUrl" name="connectUrl" type="url" inputmode="url" placeholder="https://www.spotify.com/wrapped-share/…" required>
+      <p class="muted">Dans ta story Audio Twin, sur chacun des deux écrans : <em>Share this story</em> → <em>Copy link</em>.</p>
+      <button type="button" id="read" class="btn">Lire mes liens</button>
       <p id="read-msg" class="msg" hidden></p>
     </section>
 
-    <!-- 2. Ce que dit la carte -->
+    <!-- 2. Ce que dit Spotify -->
     <section class="card" id="step-twin" hidden>
-      <h2>2. Ton jumeau, d'après Spotify</h2>
-      <img id="card-img" alt="" hidden>
+      <h2>2. Ce que dit Spotify</h2>
+      <div class="images"><img id="card-img" alt="" hidden><img id="connect-img" alt="" hidden></div>
       <p class="muted">Vérifie et corrige si besoin.</p>
+      <h3>Ton jumeau</h3>
       <div class="grid">
-        <label>Ville<input name="twin.city" required></label>
         <label>Pays<select name="twin.countryCode" data-countries required></select></label>
         <label>Âge<input name="twin.age" type="number" min="13" max="120" inputmode="numeric" required></label>
-        <label>Signe<select name="twin.sign" data-signs required></select></label>
-        <label>Écoute surtout<input name="twin.listens" placeholder="Late night"></label>
-        <label>Inscrit sur Spotify
-          <span class="row"><select name="twin.joinedMonth" data-months></select><input name="twin.joinedYear" type="number" min="2006" max="2100" placeholder="Année" inputmode="numeric"></span>
-        </label>
+      </div>
+      <h3>Ce qui vous relie</h3>
+      <div class="grid">
+        <label>Premier artiste<input name="artist1" maxlength="100" required></label>
+        <label>Deuxième artiste<input name="artist2" maxlength="100" required></label>
       </div>
     </section>
 
     <!-- 3. Toi -->
     <section class="card" id="step-self" hidden>
       <h2>3. Toi</h2>
-      <p class="muted">C'est ce que la carte de ton jumeau dit de toi : c'est comme ça qu'il te retrouve.</p>
+      <label>Ton profil Spotify<input name="profileUrl" type="url" inputmode="url" placeholder="https://open.spotify.com/user/…" required>
+        <small>Dans Spotify : ton profil → ⋯ → Partager → Copier le lien. C'est ce que ton jumeau recevra.</small></label>
+      <p class="muted">La carte de ton jumeau dit où tu vis et ton âge : c'est comme ça qu'on vérifie que c'est bien toi.</p>
       <div class="grid">
-        <label>Grande ville la plus proche<input name="self.city" placeholder="ex. Brussels" required>
-          <small>Comme Spotify l'écrirait, en anglais.</small></label>
-        <label>Pays<select name="self.countryCode" data-countries required></select></label>
-        <label>Âge<input name="self.age" type="number" min="18" max="120" inputmode="numeric" required></label>
-        <label>Signe<select name="self.sign" data-signs required></select></label>
-        <label>Inscrit sur Spotify <small>(si tu sais)</small>
-          <span class="row"><select name="self.joinedMonth" data-months></select><input name="self.joinedYear" type="number" min="2006" max="2100" placeholder="Année" inputmode="numeric"></span>
-        </label>
-        <label>Tu écoutes surtout <small>(si tu sais)</small>
-          <select name="self.listens">
-            <option value="">Je ne sais pas</option>
-            <option value="Early morning">Tôt le matin</option>
-            <option value="Morning">Le matin</option>
-            <option value="Afternoon">L'après-midi</option>
-            <option value="Evening">Le soir</option>
-            <option value="Late night">Tard la nuit</option>
-          </select>
-        </label>
-        <label>Artistes en commun <small>(écran « How you're connected »)</small>
-          <input name="overlap" type="number" min="1" max="1000" placeholder="ex. 30" inputmode="numeric"></label>
-      </div>
-
-      <h3>Pour te contacter</h3>
-      <div class="grid">
-        <label>Ce que ton jumeau verra<input name="contact" placeholder="Insta : @toi" maxlength="100" required></label>
-        <label>Ton mail <small>(jamais montré)</small><input name="email" type="email" autocomplete="email" required></label>
+        <label>Ton pays<select name="self.countryCode" data-countries required></select></label>
+        <label>Ton âge<input name="self.age" type="number" min="18" max="120" inputmode="numeric" required></label>
+        <label class="full">Ton mail <small>(jamais montré, sert à te prévenir)</small><input name="email" type="email" autocomplete="email" required></label>
       </div>
       <label class="check"><input type="checkbox" name="adult"> J'ai 18 ans ou plus.</label>
-      <label class="check"><input type="checkbox" name="consent"> J'accepte que mon contact, mon âge et ma ville soient envoyés à mon jumeau si on le trouve. Mes données sont effacées après 60 jours ou quand je le demande.</label>
+      <label class="check"><input type="checkbox" name="consent"> J'accepte que mon profil Spotify, mon âge et mon pays soient envoyés à mon jumeau si on le trouve. Mes données sont effacées après 60 jours ou quand je le demande.</label>
 
       <button type="submit" class="btn primary" id="submit">Trouver mon jumeau</button>
       <p id="submit-msg" class="msg" hidden></p>
@@ -87,7 +66,7 @@
     <p>Clique sur le lien de confirmation (pense aux spams). On cherche ton jumeau dès que c'est confirmé, puis on te prévient s'il arrive plus tard.</p>
   </section>
 
-  <footer class="muted">Site indépendant, non affilié à Spotify. Aucune donnée n'est publique : ton contact n'est envoyé qu'à ton jumeau.</footer>
+  <footer class="muted">Site indépendant, non affilié à Spotify. Aucune donnée n'est publique : ton profil Spotify n'est envoyé qu'à ton jumeau.</footer>
 </main>
 <script src="/app.js" type="module"></script>
 </body>
